@@ -1,0 +1,235 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Sora Video Generator</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 20px;
+        }
+        .container {
+            background: white;
+            border-radius: 20px;
+            box-shadow: 0 20px 60px rgba(0, 0, 0, 0.3);
+            max-width: 600px;
+            width: 100%;
+            padding: 40px;
+        }
+        h1 {
+            color: #333;
+            margin-bottom: 30px;
+            text-align: center;
+            font-size: 32px;
+        }
+        .form-group {
+            margin-bottom: 20px;
+        }
+        label {
+            display: block;
+            margin-bottom: 8px;
+            color: #555;
+            font-weight: 600;
+        }
+        input, textarea, select {
+            width: 100%;
+            padding: 12px;
+            border: 2px solid #e0e0e0;
+            border-radius: 8px;
+            font-size: 16px;
+            transition: border-color 0.3s;
+        }
+        input:focus, textarea:focus, select:focus {
+            outline: none;
+            border-color: #667eea;
+        }
+        textarea {
+            resize: vertical;
+            min-height: 100px;
+            font-family: inherit;
+        }
+        .row {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 15px;
+        }
+        button {
+            width: 100%;
+            padding: 15px;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            border: none;
+            border-radius: 8px;
+            font-size: 18px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: transform 0.2s, box-shadow 0.2s;
+        }
+        button:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 10px 20px rgba(102, 126, 234, 0.4);
+        }
+        button:disabled {
+            opacity: 0.6;
+            cursor: not-allowed;
+            transform: none;
+        }
+        .status {
+            margin-top: 20px;
+            padding: 15px;
+            border-radius: 8px;
+            display: none;
+        }
+        .status.show {
+            display: block;
+        }
+        .status.loading {
+            background: #fff3cd;
+            color: #856404;
+        }
+        .status.success {
+            background: #d4edda;
+            color: #155724;
+        }
+        .status.error {
+            background: #f8d7da;
+            color: #721c24;
+        }
+        video {
+            width: 100%;
+            border-radius: 8px;
+            margin-top: 20px;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>🎬 Sora Video Generator</h1>
+        <form id="videoForm">
+            <div class="form-group">
+                <label for="prompt">Video Prompt</label>
+                <textarea id="prompt" name="prompt" placeholder="Describe the video you want to generate..." required></textarea>
+            </div>
+            <div class="row">
+                <div class="form-group">
+                    <label for="model">Model</label>
+                    <select id="model" name="model">
+                        <option value="sora-2">Sora 2 (Fast)</option>
+                        <option value="sora-2-pro">Sora 2 Pro (Quality)</option>
+                    </select>
+                </div>
+                <div class="form-group">
+                    <label for="seconds">Duration (seconds)</label>
+                    <select id="seconds" name="seconds">
+                        <option value="4">4 seconds</option>
+                        <option value="8" selected>8 seconds</option>
+                        <option value="12">12 seconds</option>
+                    </select>
+                </div>
+            </div>
+            <div class="row">
+                <div class="form-group">
+                    <label for="size">Resolution</label>
+                    <select id="size" name="size">
+                        <option value="1280x720" selected>1280x720 (Landscape)</option>
+                        <option value="720x1280">720x1280 (Portrait)</option>
+                        <option value="1792x1024">1792x1024 (Pro Wide)</option>
+                        <option value="1024x1792">1024x1792 (Pro Tall)</option>
+                    </select>
+                </div>
+            </div>
+            <button type="submit">Generate Video</button>
+        </form>
+        <div id="status" class="status"></div>
+        <video id="videoPlayer" controls style="display:none;"></video>
+    </div>
+
+    <script>
+        const form = document.getElementById('videoForm');
+        const status = document.getElementById('status');
+        const videoPlayer = document.getElementById('videoPlayer');
+
+        function showStatus(message, type) {
+            status.textContent = message;
+            status.className = `status show ${type}`;
+        }
+
+        form.addEventListener('submit', async (e) => {
+            e.preventDefault();
+            
+            const formData = new FormData(form);
+            const data = Object.fromEntries(formData);
+            
+            const button = form.querySelector('button');
+            button.disabled = true;
+            videoPlayer.style.display = 'none';
+            showStatus('Creating video generation job...', 'loading');
+
+            try {
+                const response = await fetch('http://localhost:8000/generate', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(data)
+                });
+
+                const result = await response.json();
+                
+                if (!response.ok) {
+                    throw new Error(result.error || 'Failed to generate video');
+                }
+
+                showStatus(`Video generated! Job ID: ${result.job_id}`, 'loading');
+                pollVideoStatus(result.job_id);
+
+            } catch (error) {
+                showStatus(`Error: ${error.message}`, 'error');
+                button.disabled = false;
+            }
+        });
+
+        async function pollVideoStatus(jobId) {
+            const button = form.querySelector('button');
+            
+            const interval = setInterval(async () => {
+                try {
+                    const response = await fetch(`http://localhost:8000/status/${jobId}`);
+                    const result = await response.json();
+
+                    console.log('Status response:', result);
+
+                    if (result.status === 'completed') {
+                        clearInterval(interval);
+                        showStatus('Video completed! Loading...', 'success');
+                        videoPlayer.src = result.video_url;
+                        videoPlayer.style.display = 'block';
+                        button.disabled = false;
+                    } else if (result.status === 'failed') {
+                        clearInterval(interval);
+                        showStatus(`Generation failed: ${result.error || 'Unknown error'}`, 'error');
+                        button.disabled = false;
+                    } else if (result.status === 'queued' || result.status === 'in_progress' || result.status === 'processing') {
+                        showStatus(`Generating video: ${result.status}...`, 'loading');
+                    } else {
+                        showStatus(`Status: ${result.status || 'checking'}...`, 'loading');
+                    }
+                } catch (error) {
+                    clearInterval(interval);
+                    showStatus(`Error checking status: ${error.message}`, 'error');
+                    button.disabled = false;
+                }
+            }, 5000);
+        }
+    </script>
+</body>
+</html>
